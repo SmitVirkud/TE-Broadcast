@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Fraunces", Georgia, serif;
+  --color-vp-green: #1b9a36;
+  --color-vp-green-dark: #15802d;
+  --color-vp-green-deep: #0f6b24;
+  --color-vp-mint: #eef5ee;
+  --color-vp-ink: #152418;
+  --color-vp-muted: #6a7a6d;
+  --color-vp-line: #e4ece4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #eef4ee;
+  color: #152418;
+  font-family: var(--font-sans);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid #1b9a36;
+  outline-offset: 2px;
+}
+
+.font-serif {
+  font-family: var(--font-serif);
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #c9d8c9;
+  border-radius: 99px;
+}
+
+/* ------------------------------------------------------------------
+   Dark mode
+   Toggled by the `dark` class on <html> (see src/theme.tsx). The pages use
+   fixed light colours, so they are remapped here instead of edited one by one.
+   ------------------------------------------------------------------ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+.dark {
+  color-scheme: dark;
+  --color-vp-ink: #e8f1e9;
+  --color-vp-muted: #96a99a;
+  --color-vp-line: #2a3c2f;
+  --color-vp-mint: #1a2a1f;
+  --vp-bg: #0d1410;
+  --vp-surface: #151f19;
+  --vp-inset: #101811;
+  --vp-raised: #1d2b22;
+}
+
+.dark body {
+  background: var(--vp-bg);
+  color: var(--color-vp-ink);
+}
+
+.dark .scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #344a3a;
+}
+
+/* page and card surfaces */
+.dark .bg-\[\#eef4ee\] { background-color: var(--vp-bg); }
+.dark .bg-white { background-color: var(--vp-surface); }
+.dark .bg-\[\#f7fbf7\],
+.dark .bg-\[\#f7faf7\] { background-color: var(--vp-inset); }
+.dark .bg-\[\#f4f8f4\],
+.dark .hover\:bg-\[\#f4f8f4\]:hover,
+.dark .bg-slate-100,
+.dark .bg-\[\#e8eee8\] { background-color: var(--vp-raised); }
+.dark .bg-\[\#f4f8f4\]\/90 { background-color: rgb(13 20 16 / 0.9); }
+.dark aside { background-color: #0e4f1f; }
+
+/* tinted badges and cards (declared after .bg-white so they win on Panels) */
+.dark .bg-\[\#fbe8dc\],
+.dark .bg-\[\#f8e6dc\],
+.dark .bg-\[\#f8eee6\],
+.dark .bg-\[\#efe4d6\],
+.dark .bg-orange-50 { background-color: rgb(251 146 60 / 0.14); }
+.dark .bg-\[\#dcefe0\],
+.dark .bg-\[\#e3f3e5\],
+.dark .bg-\[\#e4f5e7\],
+.dark .bg-emerald-50 { background-color: rgb(52 211 110 / 0.14); }
+.dark .bg-\[\#dceaf8\],
+.dark .bg-\[\#e4eef8\],
+.dark .bg-sky-50 { background-color: rgb(80 160 235 / 0.16); }
+.dark .bg-\[\#efe3f4\],
+.dark .bg-\[\#eee4f4\] { background-color: rgb(180 130 215 / 0.18); }
+.dark .bg-rose-50 { background-color: rgb(244 63 94 / 0.14); }
+
+/* text on tinted backgrounds */
+.dark .text-vp-green,
+.dark .text-\[\#1b9a36\],
+.dark .text-\[\#1b7a38\] { color: #5fd47e; }
+.dark .text-vp-green-dark,
+.dark .hover\:text-vp-green-dark:hover { color: #7be095; }
+.dark .text-emerald-600,
+.dark .text-emerald-700 { color: #4fd8a0; }
+.dark .text-orange-500,
+.dark .text-orange-600,
+.dark .text-orange-700,
+.dark .text-\[\#c45c28\] { color: #f6a36a; }
+.dark .text-sky-600,
+.dark .text-sky-700,
+.dark .text-\[\#2b6cb0\] { color: #7dbdf0; }
+.dark .text-\[\#7a4a8c\] { color: #cfa6e2; }
+.dark .text-rose-700 { color: #fda4af; }
+.dark .text-slate-600 { color: var(--color-vp-muted); }
+
+/* borders */
+.dark .border-white,
+.dark .border-white\/80,
+.dark .border-\[\#e3ece3\] { border-color: var(--color-vp-line); }
+
+/* recharts tooltips carry inline light styles */
+.dark .recharts-default-tooltip {
+  background-color: var(--vp-surface) !important;
+  border-color: var(--color-vp-line) !important;
+}
+.dark .recharts-tooltip-label { color: var(--color-vp-ink) !important; }
