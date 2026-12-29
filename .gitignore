@@ -3,3 +3,8 @@ dist
 pdf-preview
 *.local
 .DS_Store
+.env
+server/.env
+server/dist
+server/node_modules
+

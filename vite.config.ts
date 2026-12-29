@@ -5,5 +5,14 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   base: "/TE-Broadcast/",
   plugins: [react(), tailwindcss()],
-  server: { port: 5173, host: true },
+  server: {
+    port: 5173,
+    host: true,
+    proxy: {
+      "/api": {
+        target: "http://localhost:4000",
+        changeOrigin: true,
+      },
+    },
+  },
 });

@@ -1,40 +1,52 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
-import { DEMO_MODE, getSession, signIn, validateCredentials } from "../auth";
+import { getSession, loginWithServer, validateCredentials } from "../auth";
 import { PrimaryButton } from "../components/ui";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { portals, type RoleId } from "../data/portals";
 
-const copy: Record<RoleId, { idLabel: string; idPlaceholder: string; tagline: string }> = {
+const copy: Record<RoleId, { idLabel: string; idPlaceholder: string; tagline: string; sampleId: string; samplePw: string }> = {
   student: {
     idLabel: "Enrolment number",
-    idPlaceholder: "Enter your enrolment number",
+    idPlaceholder: "e.g. VP-240184",
     tagline: "Attendance, subjects, fees, results and notices in one place.",
+    sampleId: "VP-240184",
+    samplePw: "student123",
   },
   teacher: {
     idLabel: "Employee ID",
-    idPlaceholder: "Enter your employee ID",
+    idPlaceholder: "e.g. FAC-101",
     tagline: "Classes, attendance registers, assignments and reviews.",
+    sampleId: "FAC-101",
+    samplePw: "teacher123",
   },
   parent: {
-    idLabel: "Student enrolment number",
-    idPlaceholder: "Enter your ward’s enrolment number",
+    idLabel: "Parent ID",
+    idPlaceholder: "e.g. PAR-240184",
     tagline: "Follow academic progress, fees and attendance standing.",
+    sampleId: "PAR-240184",
+    samplePw: "parent123",
   },
   hod: {
     idLabel: "Employee ID",
-    idPlaceholder: "Enter your employee ID",
+    idPlaceholder: "e.g. HOD-101",
     tagline: "Department enrolment, faculty workload and the review queue.",
+    sampleId: "HOD-101",
+    samplePw: "hod12345",
   },
   principal: {
     idLabel: "Employee ID",
-    idPlaceholder: "Enter your employee ID",
+    idPlaceholder: "e.g. PRN-101",
     tagline: "Campus-wide academics, people snapshot and approvals.",
+    sampleId: "PRN-101",
+    samplePw: "principal123",
   },
   office: {
     idLabel: "Staff ID",
-    idPlaceholder: "Enter your staff ID",
+    idPlaceholder: "e.g. OFF-101",
     tagline: "Service requests, fee receipts, admissions and appointments.",
+    sampleId: "OFF-101",
+    samplePw: "office123",
   },
 };
 
@@ -52,6 +64,7 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
 
   if (!isRole(role)) return <Navigate to="/" replace />;
@@ -63,15 +76,23 @@ export function LoginPage() {
 
   if (getSession()?.role === role) return <Navigate to={target} replace />;
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const problem = validateCredentials(userId, password, c.idLabel);
     if (problem) {
       setError(problem);
       return;
     }
-    signIn(role, userId.trim(), remember);
-    navigate(target, { replace: true });
+    setSubmitting(true);
+    setError("");
+    try {
+      await loginWithServer(role, userId, password, remember);
+      navigate(target, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sign in failed. Please check your credentials.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -196,16 +217,29 @@ export function LoginPage() {
                 </p>
               ) : null}
 
-              <PrimaryButton type="submit" className="w-full">
-                Sign in
+              <PrimaryButton type="submit" disabled={submitting} className="w-full">
+                {submitting ? "Signing in…" : "Sign in"}
               </PrimaryButton>
             </form>
 
-            {DEMO_MODE ? (
-              <p className="mt-5 rounded-xl border border-vp-line bg-[#f7fbf7] px-3 py-2 text-xs leading-relaxed text-vp-muted">
-                Demo portal: enter any ID and a password of 6 or more characters. Nothing is sent to a server.
-              </p>
-            ) : null}
+            <div className="mt-5 rounded-xl border border-vp-line bg-[#f7fbf7] px-3 py-2.5 text-xs leading-relaxed text-vp-muted">
+              <div className="flex items-center justify-between gap-2">
+                <span>
+                  Seeded MongoDB account: <strong className="text-vp-ink">{c.sampleId}</strong> / <strong className="text-vp-ink">{c.samplePw}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserId(c.sampleId);
+                    setPassword(c.samplePw);
+                    setError("");
+                  }}
+                  className="shrink-0 font-semibold text-vp-green hover:text-vp-green-dark"
+                >
+                  Fill
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </main>

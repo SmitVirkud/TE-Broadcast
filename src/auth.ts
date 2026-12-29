@@ -1,57 +1,47 @@
 import { portals, type RoleId } from "./data/portals";
+import {
+  apiFetch,
+  clearStoredSession,
+  getAuthToken,
+  readStoredSession,
+  writeStoredSession,
+  type SessionUser,
+} from "./lib/api";
 
 /**
- * Front-end only sign-in for the demo portals. This app has no backend, so
- * the session lives in the browser and nothing here protects real data.
- * Swap `validateCredentials` for a call to your server when you have one.
+ * MongoDB + JWT authentication client.
+ * Credentials are verified by the Express API against bcrypt-hashed passwords in MongoDB.
  */
-export const DEMO_MODE = true;
+export const DEMO_MODE = false;
 
-export type Session = { role: RoleId; userId: string };
-
-const KEY = "vp-session";
-
-function store(kind: "session" | "local"): Storage | null {
-  try {
-    return kind === "session" ? window.sessionStorage : window.localStorage;
-  } catch {
-    return null;
-  }
-}
+export type Session = SessionUser;
 
 export function getSession(): Session | null {
-  for (const kind of ["session", "local"] as const) {
-    try {
-      const raw = store(kind)?.getItem(KEY);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw) as Partial<Session>;
-      if (parsed.role && parsed.role in portals && typeof parsed.userId === "string") {
-        return { role: parsed.role, userId: parsed.userId };
-      }
-    } catch {
-      /* ignore corrupt or blocked storage */
-    }
-  }
-  return null;
+  return readStoredSession()?.user ?? null;
 }
 
-export function signIn(role: RoleId, userId: string, remember: boolean) {
-  signOut();
-  try {
-    store(remember ? "local" : "session")?.setItem(KEY, JSON.stringify({ role, userId }));
-  } catch {
-    /* ignore */
-  }
+export function getToken(): string | null {
+  return getAuthToken();
+}
+
+export async function loginWithServer(
+  role: RoleId,
+  userId: string,
+  password: string,
+  remember: boolean,
+): Promise<Session> {
+  const res = await apiFetch<{ token: string; user: SessionUser }>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ role, userId: userId.trim(), password }),
+  });
+  writeStoredSession({ token: res.token, user: res.user }, remember);
+  window.dispatchEvent(new Event("vp-auth-change"));
+  return res.user;
 }
 
 export function signOut() {
-  for (const kind of ["session", "local"] as const) {
-    try {
-      store(kind)?.removeItem(KEY);
-    } catch {
-      /* ignore */
-    }
-  }
+  clearStoredSession();
+  window.dispatchEvent(new Event("vp-auth-change"));
 }
 
 /** Staff portals that offer "Switch to student view" may open the student portal too. */
@@ -61,9 +51,9 @@ export function canAccess(role: RoleId): boolean {
   return s.role === role || (role === "student" && Boolean(portals[s.role].switchToStudent));
 }
 
-/** Returns an error message, or null when the credentials are accepted. */
+/** Client-side basic input validation before submitting to the server. */
 export function validateCredentials(userId: string, password: string, idLabel: string): string | null {
   if (!userId.trim()) return `Enter your ${idLabel.toLowerCase()}.`;
-  if (password.length < 6) return "Password must be at least 6 characters.";
+  if (!password) return "Enter your password.";
   return null;
 }

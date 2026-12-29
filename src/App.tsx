@@ -6,6 +6,11 @@ import { LoginPage } from "./pages/LoginPage";
 import {
   HodDashboard,
   HodFacultyPage,
+  LiveAppointmentsList,
+  LiveNoticesList,
+  LiveOperationsList,
+  LiveReviewsList,
+  LiveScheduleList,
   OfficeDashboard,
   OfficeRequests,
   ParentAttendance,
@@ -13,7 +18,6 @@ import {
   ParentProgress,
   ParentTimetable,
   PrincipalDashboard,
-  SimpleList,
 } from "./pages/AdminPages";
 import {
   StudentAttendance,
@@ -32,7 +36,6 @@ import {
   TeacherStudents,
 } from "./pages/TeacherPages";
 import { StudentAssignments, StudentFiles, TeacherAssignmentsPage, TeacherFiles } from "./pages/ClassroomPages";
-import { studentNotices } from "./data/portals";
 
 export default function App() {
   return (
@@ -68,15 +71,7 @@ export default function App() {
         <Route path="/parent/progress" element={<ParentProgress />} />
         <Route path="/parent/fees" element={<StudentPayments />} />
         <Route path="/parent/timetable" element={<ParentTimetable />} />
-        <Route
-          path="/parent/notices"
-          element={
-            <SimpleList
-              title="Notices"
-              items={studentNotices.map((n) => `${n.tag}: ${n.title}`)}
-            />
-          }
-        />
+        <Route path="/parent/notices" element={<LiveNoticesList audience="parent" />} />
       </Route>
 
       <Route element={<AppShell portal={portals.hod} />}>
@@ -85,30 +80,18 @@ export default function App() {
         <Route path="/hod/faculty" element={<HodFacultyPage />} />
         <Route path="/hod/attendance" element={<ParentAttendance />} />
         <Route path="/hod/timetable" element={<ParentTimetable />} />
-        <Route
-          path="/hod/reviews"
-          element={<SimpleList title="Review queue" items={["Linux Shell Scripting · 8 to review", "Microcontroller Interfacing · 4 to review", "Sensor Data Collection · 6 to review", "Department result request", "Lab occupancy request", "Elective change", "Makeup test approval"]} />}
-        />
-        <Route path="/hod/notices" element={<SimpleList title="Notices" items={["Semester 4 board meeting", "Internal assessment window"]} />} />
+        <Route path="/hod/reviews" element={<LiveReviewsList kind="hod_review" title="Review queue" />} />
+        <Route path="/hod/notices" element={<LiveNoticesList audience="hod" />} />
       </Route>
 
       <Route element={<AppShell portal={portals.principal} />}>
         <Route path="/principal" element={<PrincipalDashboard />} />
         <Route path="/principal/academics" element={<ParentProgress />} />
         <Route path="/principal/people" element={<HodFacultyPage />} />
-        <Route
-          path="/principal/operations"
-          element={<SimpleList title="Operations" items={["Campus active · Academic year 2026–27", "5 items awaiting approval", "22 staff on campus today"]} />}
-        />
-        <Route
-          path="/principal/schedule"
-          element={<SimpleList title="Schedule" items={["10:00 AM Department review", "12:30 PM Faculty council", "03:00 PM Campus operations briefing"]} />}
-        />
-        <Route
-          path="/principal/approvals"
-          element={<SimpleList title="Approvals" items={["Department report · EC", "Faculty leave · 2 pending", "Lab procurement", "Event permission", "Scholarship list"]} />}
-        />
-        <Route path="/principal/notices" element={<SimpleList title="Notices" items={["Campus circular · Wednesday", "Innovation Week"]} />} />
+        <Route path="/principal/operations" element={<LiveOperationsList />} />
+        <Route path="/principal/schedule" element={<LiveScheduleList audience="principal" />} />
+        <Route path="/principal/approvals" element={<LiveReviewsList kind="principal_approval" title="Approvals" />} />
+        <Route path="/principal/notices" element={<LiveNoticesList audience="principal" />} />
       </Route>
 
       <Route element={<AppShell portal={portals.office} />}>
@@ -116,11 +99,8 @@ export default function App() {
         <Route path="/office/requests" element={<OfficeRequests />} />
         <Route path="/office/admissions" element={<HodFacultyPage />} />
         <Route path="/office/fees" element={<StudentPayments />} />
-        <Route
-          path="/office/appointments"
-          element={<SimpleList title="Appointments" items={["10:30 AM Jay Student · Bonafide certificate collection", "11:15 AM Riya Kulkarni · Transcript", "02:00 PM Walk-in window"]} />}
-        />
-        <Route path="/office/notices" element={<SimpleList title="Notices" items={["Fee reminder window is open", "ID card collection desk"]} />} />
+        <Route path="/office/appointments" element={<LiveAppointmentsList />} />
+        <Route path="/office/notices" element={<LiveNoticesList audience="office" />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

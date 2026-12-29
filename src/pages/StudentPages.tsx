@@ -1,20 +1,33 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  gpaSpark,
-  sampleStudents,
-  studentNotices,
-  studentSchedule,
-  studentSubjects,
-} from "../data/portals";
+import { useLiveData } from "../data/liveStore";
 import { CtaLink, CodeBadge, EmptyState, FilterBar, MetricCard, PageHead, Panel, PanelHeader, Pill, Progress, QuoteCard, SparkArea } from "../components/ui";
 
+const formatINR = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+
 export function StudentDashboard() {
+  const { currentStudent, subjects, scheduleSlots, notices } = useLiveData();
+  const student = currentStudent;
+  const studentNotices = useMemo(
+    () => notices.filter((n) => n.audience.length === 0 || n.audience.includes("student")),
+    [notices],
+  );
+  const schedule = useMemo(
+    () => scheduleSlots.filter((s) => s.audience === "student"),
+    [scheduleSlots],
+  );
+  const firstName = student?.name.split(" ")[0] ?? "Student";
+  const attendancePct = student?.attendancePct ?? 86;
+  const gpa = student?.gpa ?? 3.74;
+  const gpaDelta = student?.gpaDelta ?? 0.18;
+  const feeStatus = student?.feeStatus ?? "Paid";
+  const gpaSpark = student?.gpaTrend?.length ? student.gpaTrend : [{ m: "Now", v: gpa }];
+
   return (
     <div>
       <PageHead
-        date="Monday, December 7, 2026"
-        title="Good morning, Jay ✦"
+        date={new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
+        title={`Good morning, ${firstName} ✦`}
         subtitle="Here’s what’s happening with your studies today."
         cta={
           <Link
@@ -28,58 +41,58 @@ export function StudentDashboard() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           title="Attendance"
-          value="86%"
-          suffix={<span className="mb-1 text-xs font-semibold text-emerald-600">↑ 4.2%</span>}
+          value={`${attendancePct}%`}
+          suffix={<span className="mb-1 text-xs font-semibold text-emerald-600">{attendancePct >= 75 ? "On track" : "Low"}</span>}
           icon={<Dot />}
           extra={
             <div className="mt-4">
-              <Progress value={86} />
+              <Progress value={attendancePct} />
             </div>
           }
-          footer="Good standing · 3% above requirement"
+          footer={attendancePct >= 75 ? "Good standing · above 75% requirement" : "Below the 75% requirement"}
         />
         <MetricCard
           title="Current GPA"
-          value="3.74"
+          value={gpa.toFixed(2)}
           suffix={<span className="mb-1 text-sm text-vp-muted">/ 4.0</span>}
           icon={<Spark />}
           iconTone="peach"
           extra={
             <div className="mt-2 flex items-center justify-between">
               <SparkArea data={gpaSpark} />
-              <span className="rounded-full bg-[#fbe8dc] px-2 py-0.5 text-xs font-semibold text-orange-600">↑ 0.18</span>
+              <span className="rounded-full bg-[#fbe8dc] px-2 py-0.5 text-xs font-semibold text-orange-600">↑ {gpaDelta.toFixed(2)}</span>
             </div>
           }
-          footer="Up 0.18 from last semester"
+          footer={`Up ${gpaDelta.toFixed(2)} from last semester`}
         />
         <MetricCard
           title="Fee status"
-          value={<span className="text-[28px] text-emerald-700">Paid</span>}
-          suffix={<Pill>Up to date</Pill>}
+          value={<span className={`text-[28px] ${feeStatus === "Paid" ? "text-emerald-700" : "text-orange-600"}`}>{feeStatus}</span>}
+          suffix={<Pill tone={feeStatus === "Paid" ? "green" : "orange"}>{feeStatus === "Paid" ? "Up to date" : "Action needed"}</Pill>}
           icon={<CardIcon />}
           iconTone="sky"
           extra={
             <div className="mt-4 flex items-center justify-between text-xs text-vp-muted">
               <span>Next payment due</span>
-              <span>01 Aug 2025</span>
+              <span>{student?.nextPaymentDue ?? "—"}</span>
             </div>
           }
-          footer="Tuition · Semester 4"
+          footer={`Tuition · Semester ${student?.sem ?? 4}`}
         />
         <MetricCard
           title="Enrolled subjects"
-          value="06"
+          value={String(subjects.length).padStart(2, "0")}
           suffix={<span className="mb-1 text-xs text-vp-muted">This semester</span>}
           icon={<BookIcon />}
           iconTone="lilac"
           extra={
             <div className="mt-3 flex gap-1" aria-hidden>
-              {Array.from({ length: 6 }).map((_, i) => (
-                <span key={i} className="h-1.5 w-6 rounded-full bg-[#c9b6e3]" />
+              {subjects.map((s) => (
+                <span key={s.id} className="h-1.5 w-6 rounded-full bg-[#c9b6e3]" />
               ))}
             </div>
           }
-          footer="Semester 4 · Computer Engineering"
+          footer={`Semester ${student?.sem ?? 4} · ${student?.branch ?? "Computer Engineering"}`}
         />
       </div>
 
@@ -91,7 +104,7 @@ export function StudentDashboard() {
             action={<CtaLink to="/student/subjects">View all →</CtaLink>}
           />
           <div className="space-y-4">
-            {studentSubjects.map((s) => (
+            {subjects.map((s) => (
               <div key={s.id} className="flex items-center gap-3">
                 <CodeBadge code={s.code} tone={s.tone} />
                 <div className="min-w-0 flex-1">
@@ -99,7 +112,6 @@ export function StudentDashboard() {
                     <p className="font-semibold text-vp-ink">{s.title}</p>
                     <p className="flex items-center gap-2 text-sm text-vp-muted">
                       {s.id}
-                      <span aria-hidden>✎</span>
                     </p>
                   </div>
                   <p className="text-xs text-vp-muted">
@@ -119,10 +131,10 @@ export function StudentDashboard() {
           </div>
         </Panel>
         <Panel>
-          <PanelHeader kicker="Monday · 12 May" title="Today’s schedule" right={<span className="text-vp-muted">···</span>} />
+          <PanelHeader kicker="Today" title="Today’s schedule" right={<span className="text-vp-muted">···</span>} />
           <ol className="space-y-5">
-            {studentSchedule.map((slot) => (
-              <li key={slot.time} className="flex gap-4">
+            {schedule.map((slot) => (
+              <li key={slot.id} className="flex gap-4">
                 <div className="w-14 shrink-0">
                   <p className="text-sm font-semibold">{slot.time}</p>
                   <p className="text-[11px] text-vp-muted">{slot.meridian}</p>
@@ -134,7 +146,7 @@ export function StudentDashboard() {
                       <p className="font-semibold">{slot.title}</p>
                       <p className="text-xs text-vp-muted">{slot.detail}</p>
                     </div>
-                    {"status" in slot && slot.status ? <Pill>{slot.status}</Pill> : null}
+                    {slot.status ? <Pill>{slot.status}</Pill> : null}
                   </div>
                 </div>
               </li>
@@ -150,8 +162,8 @@ export function StudentDashboard() {
         <Panel>
           <PanelHeader kicker="Stay in the loop" title="Latest notices" action={<CtaLink to="/student/notices">See all →</CtaLink>} />
           <ul className="divide-y divide-vp-line">
-            {studentNotices.map((n) => (
-              <li key={n.title} className="flex items-start justify-between gap-4 py-3">
+            {studentNotices.slice(0, 4).map((n) => (
+              <li key={n.id} className="flex items-start justify-between gap-4 py-3">
                 <div className="flex gap-2">
                   <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.tag === "EXAM" ? "bg-orange-400" : "bg-emerald-500"}`} />
                   <div>
@@ -172,38 +184,75 @@ export function StudentDashboard() {
 }
 
 export function StudentPayments() {
-  const rows = [
-    { item: "Tuition · Semester 4", amount: "₹48,500", due: "01 Aug 2025", status: "Paid" },
-    { item: "Exam fee · Mid-semester", amount: "₹1,200", due: "12 May 2026", status: "Paid" },
-    { item: "Lab deposit", amount: "₹2,000", due: "—", status: "Paid" },
-  ];
+  const { fees, currentStudent, user, updateFeeStatus } = useLiveData();
+  const canManage = user?.role === "office" || user?.role === "principal";
+  const rows = canManage
+    ? fees
+    : fees.filter((f) => f.studentId === (currentStudent?.studentId ?? "VP-240184"));
+  const allPaid = rows.length > 0 && rows.every((r) => r.status === "Paid");
+
   return (
     <div>
-      <PageHead date="Payment Info" title="Fee status" subtitle="Tuition for Semester 4 is marked paid and up to date." />
+      <PageHead
+        date="Payment Info"
+        title="Fee status"
+        subtitle={canManage ? "Live fee records across students from MongoDB." : allPaid ? "All fees for this semester are marked paid." : "Some fee items are pending."}
+      />
       <div className="grid gap-4 md:grid-cols-3">
-        <MetricCard title="Current status" value={<span className="text-[28px] text-emerald-700">Paid</span>} icon={<CardIcon />} footer="Up to date" />
-        <MetricCard title="Next payment due" value={<span className="text-[26px]">01 Aug 2025</span>} icon={<CardIcon />} footer="Tuition · Semester 4" />
-        <MetricCard title="Receipts this term" value="03" icon={<CardIcon />} footer="Sample records for this dashboard" />
+        <MetricCard
+          title="Current status"
+          value={<span className={`text-[28px] ${allPaid ? "text-emerald-700" : "text-orange-600"}`}>{allPaid ? "Paid" : "Pending"}</span>}
+          icon={<CardIcon />}
+          footer={allPaid ? "Up to date" : "Action required"}
+        />
+        <MetricCard
+          title="Next payment due"
+          value={<span className="text-[26px]">{currentStudent?.nextPaymentDue ?? "—"}</span>}
+          icon={<CardIcon />}
+          footer={`Tuition · Semester ${currentStudent?.sem ?? 4}`}
+        />
+        <MetricCard
+          title="Records"
+          value={String(rows.length).padStart(2, "0")}
+          icon={<CardIcon />}
+          footer="Live records from MongoDB"
+        />
       </div>
       <Panel className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[560px] text-left text-sm">
           <thead className="text-vp-muted">
             <tr>
+              {canManage ? <th className="pb-3 font-medium">Student ID</th> : null}
               <th className="pb-3 font-medium">Item</th>
               <th className="pb-3 font-medium">Amount</th>
               <th className="pb-3 font-medium">Due</th>
               <th className="pb-3 font-medium">Status</th>
+              {canManage ? <th className="pb-3 font-medium" /> : null}
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.item} className="border-t border-vp-line">
+              <tr key={r.id} className="border-t border-vp-line">
+                {canManage ? <td className="py-3 text-vp-muted">{r.studentId}</td> : null}
                 <td className="py-3 font-medium">{r.item}</td>
-                <td>{r.amount}</td>
+                <td>{formatINR(r.amount)}</td>
                 <td>{r.due}</td>
                 <td>
-                  <Pill>{r.status}</Pill>
+                  <Pill tone={r.status === "Paid" ? "green" : r.status === "Overdue" ? "red" : "orange"}>
+                    {r.status}
+                  </Pill>
                 </td>
+                {canManage ? (
+                  <td className="text-right">
+                    <button
+                      type="button"
+                      className="text-xs font-semibold text-vp-green hover:underline"
+                      onClick={() => void updateFeeStatus(r.id, r.status === "Paid" ? "Pending" : "Paid")}
+                    >
+                      Mark {r.status === "Paid" ? "Pending" : "Paid"}
+                    </button>
+                  </td>
+                ) : null}
               </tr>
             ))}
           </tbody>
@@ -214,18 +263,24 @@ export function StudentPayments() {
 }
 
 export function StudentRegistration() {
+  const { currentStudent } = useLiveData();
+  const s = currentStudent;
   return (
     <div>
-      <PageHead date="Registration" title="Student profile" subtitle="Electronics and Computer Engineering · Semester 4" />
+      <PageHead
+        date="Registration"
+        title="Student profile"
+        subtitle={`${s?.programme ?? "Electronics and Computer Engineering"} · Semester ${s?.sem ?? 4}`}
+      />
       <Panel>
         <dl className="grid gap-4 sm:grid-cols-2">
           {[
-            ["Name", "Jay Student"],
-            ["Student ID", "VP-240184"],
-            ["Status", "Enrolled"],
-            ["Programme", "Electronics and Computer Engineering"],
-            ["Semester", "4"],
-            ["Academic year", "2026–27"],
+            ["Name", s?.name ?? "—"],
+            ["Student ID", s?.studentId ?? "—"],
+            ["Status", s?.status ?? "Enrolled"],
+            ["Programme", s?.programme ?? "—"],
+            ["Semester", String(s?.sem ?? 4)],
+            ["Academic year", s?.academicYear ?? "2026–27"],
           ].map(([k, v]) => (
             <div key={k}>
               <dt className="text-xs uppercase tracking-wide text-vp-muted">{k}</dt>
@@ -239,25 +294,29 @@ export function StudentRegistration() {
 }
 
 export function StudentNoticesPage() {
+  const { notices } = useLiveData();
   const [q, setQ] = useState("");
   const rows = useMemo(
-    () => studentNotices.filter((n) => n.title.toLowerCase().includes(q.toLowerCase()) || n.tag.toLowerCase().includes(q.toLowerCase())),
-    [q],
+    () =>
+      notices
+        .filter((n) => n.audience.length === 0 || n.audience.includes("student"))
+        .filter((n) => n.title.toLowerCase().includes(q.toLowerCase()) || n.tag.toLowerCase().includes(q.toLowerCase())),
+    [notices, q],
   );
   return (
     <div>
-      <PageHead date="Notice" title="Latest notices" subtitle="Exam and campus updates from the student portal." />
+      <PageHead date="Notice" title="Latest notices" subtitle="Real-time exam and campus updates from MongoDB." />
       <FilterBar query={q} setQuery={setQ} placeholder="Filter notices…" />
       {rows.length === 0 ? (
         <EmptyState title="No notices match that filter" body="Clear the search to see exam and campus updates." />
       ) : (
         <Panel>
           {rows.map((n) => (
-            <article key={n.title} className="border-b border-vp-line py-4 last:border-0">
+            <article key={n.id} className="border-b border-vp-line py-4 last:border-0">
               <p className={`text-[11px] font-bold ${n.tagColor}`}>{n.tag}</p>
               <h2 className="font-semibold">{n.title}</h2>
               <p className="text-sm text-vp-muted">{n.body}</p>
-              <p className="mt-1 text-xs text-vp-muted">{n.when}</p>
+              <p className="mt-1 text-xs text-vp-muted">{n.when} · {n.createdBy}</p>
             </article>
           ))}
         </Panel>
@@ -267,17 +326,20 @@ export function StudentNoticesPage() {
 }
 
 export function StudentResults() {
+  const { currentStudent, subjects } = useLiveData();
+  const gpa = currentStudent?.gpa ?? 3.74;
+  const gpaDelta = currentStudent?.gpaDelta ?? 0.18;
   return (
     <div>
-      <PageHead date="Result" title="Current GPA 3.74 / 4.0" subtitle="Improved 0.18 since last semester. Subject grades below are sample dashboard data." />
+      <PageHead
+        date="Result"
+        title={`Current GPA ${gpa.toFixed(2)} / 4.0`}
+        subtitle={`Improved ${gpaDelta.toFixed(2)} since last semester. Loaded live from MongoDB.`}
+      />
       <Panel>
         <ul className="space-y-4">
-          {[
-            { ...studentSubjects[0], gpa: "3.8" },
-            { code: "ES", title: "Embedded System", gpa: "3.6", progress: 68 },
-            { code: "IoT", title: "Internet of Things", gpa: "3.9", progress: 84 },
-          ].map((s) => (
-            <li key={s.code} className="flex items-center justify-between gap-3 border-b border-vp-line pb-3">
+          {subjects.map((s) => (
+            <li key={s.id} className="flex items-center justify-between gap-3 border-b border-vp-line pb-3 last:border-0">
               <div>
                 <p className="font-semibold">{s.title}</p>
                 <p className="text-sm text-vp-muted">Course progress {s.progress}%</p>
@@ -292,12 +354,24 @@ export function StudentResults() {
 }
 
 export function StudentAttendance() {
+  const { currentStudent, subjects } = useLiveData();
+  const pct = currentStudent?.attendancePct ?? 86;
+  const present = currentStudent?.classesPresent ?? 0;
+  const absent = currentStudent?.classesAbsent ?? 0;
+  const held = currentStudent?.classesHeld ?? 0;
+
   return (
     <div>
-      <PageHead date="Attendance" title="86% overall" subtitle="Present 112 · Absent 18 · Classes held 130. Above the 75% minimum requirement." />
+      <PageHead
+        date="Attendance"
+        title={`${pct}% overall`}
+        subtitle={`Present ${present} · Absent ${absent} · Classes held ${held}.`}
+      />
       <Panel>
-        <Progress value={86} />
-        <p className="mt-3 text-sm text-emerald-700">On track · Jay is meeting the attendance requirement.</p>
+        <Progress value={pct} />
+        <p className={`mt-3 text-sm ${pct >= 75 ? "text-emerald-700" : "text-rose-700"}`}>
+          {pct >= 75 ? "On track · meeting the 75% attendance requirement." : "Below the 75% minimum attendance requirement."}
+        </p>
         <div className="mt-6 overflow-x-auto">
           <table className="w-full min-w-[480px] text-left text-sm">
             <thead className="text-vp-muted">
@@ -309,19 +383,17 @@ export function StudentAttendance() {
               </tr>
             </thead>
             <tbody>
-              {[
-                ["Operating System using Linux", "38", "42", "90%"],
-                ["Embedded System", "32", "38", "84%"],
-                ["Internet of Things", "42", "50", "84%"],
-              ].map((r) => (
-                <tr key={r[0]} className="border-t border-vp-line">
-                  {r.map((c) => (
-                    <td key={c} className="py-3">
-                      {c}
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {subjects.map((s) => {
+                const spct = s.attendanceHeld > 0 ? Math.round((s.attendancePresent / s.attendanceHeld) * 100) : 0;
+                return (
+                  <tr key={s.id} className="border-t border-vp-line">
+                    <td className="py-3">{s.title}</td>
+                    <td className="py-3">{s.attendancePresent}</td>
+                    <td className="py-3">{s.attendanceHeld}</td>
+                    <td className="py-3">{spct}%</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -331,11 +403,16 @@ export function StudentAttendance() {
 }
 
 export function StudentSubjectsPage() {
+  const { subjects, currentStudent } = useLiveData();
   const [q, setQ] = useState("");
-  const rows = studentSubjects.filter((s) => s.title.toLowerCase().includes(q.toLowerCase()));
+  const rows = subjects.filter((s) => s.title.toLowerCase().includes(q.toLowerCase()));
   return (
     <div>
-      <PageHead date="Subjects" title="My Subjects" subtitle="Semester 4 · Computer Engineering" />
+      <PageHead
+        date="Subjects"
+        title="My Subjects"
+        subtitle={`Semester ${currentStudent?.sem ?? 4} · ${currentStudent?.branch ?? "Computer Engineering"}`}
+      />
       <FilterBar query={q} setQuery={setQ} placeholder="Search subjects…" />
       <div className="space-y-3">
         {rows.map((s) => (
@@ -367,9 +444,10 @@ export function GenericDirectory({
   title: string;
   subtitle: string;
 }) {
+  const { students } = useLiveData();
   const [q, setQ] = useState("");
   const [range, setRange] = useState("semester");
-  const rows = sampleStudents.filter(
+  const rows = students.filter(
     (s) => s.name.toLowerCase().includes(q.toLowerCase()) || s.id.toLowerCase().includes(q.toLowerCase()),
   );
   return (
@@ -409,13 +487,13 @@ export function GenericDirectory({
                   <td>{s.id}</td>
                   <td>{s.branch}</td>
                   <td>{s.sem}</td>
-                  <td>{s.attendance}%</td>
-                  <td>{s.gpa}</td>
+                  <td>{s.attendancePct}%</td>
+                  <td>{s.gpa.toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="mt-3 text-xs text-vp-muted">Showing sample students for {range.replace("semester", "this semester")}.</p>
+          <p className="mt-3 text-xs text-vp-muted">Showing {rows.length} live student records from MongoDB ({range.replace("semester", "this semester")}).</p>
         </Panel>
       )}
     </div>

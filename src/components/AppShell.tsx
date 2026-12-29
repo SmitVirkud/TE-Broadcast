@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { canAccess, signOut } from "../auth";
+import { canAccess, getSession, signOut } from "../auth";
+import { useLiveData } from "../data/liveStore";
 import type { Portal } from "../data/portals";
 import { SearchField } from "./ui";
 import { ThemeToggle } from "./ThemeToggle";
@@ -102,7 +103,38 @@ export function AppShell({ portal }: { portal: Portal }) {
   const [notifyOpen, setNotifyOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  const live = useLiveData();
+  const session = getSession();
   const current = portal.nav.find((n) => n.to === location.pathname) ?? portal.nav[0];
+
+  const displayName = session?.role === portal.id ? session.name : portal.userName;
+  const displayInitials = session?.role === portal.id ? session.initials : portal.initials;
+
+  const badgeFor = (to: string, fallback?: number) => {
+    const portalNotices = live.notices.filter(
+      (n) => n.audience.length === 0 || n.audience.includes(portal.id),
+    );
+    if (to.endsWith("/notices")) return portalNotices.length || undefined;
+    if (to === "/teacher/assignments") return live.assignments.length || undefined;
+    if (to === "/hod/reviews") {
+      return live.reviews.filter((r) => r.kind === "hod_review" && r.status === "pending").length || undefined;
+    }
+    if (to === "/principal/approvals") {
+      return live.reviews.filter((r) => r.kind === "principal_approval" && r.status === "pending").length || undefined;
+    }
+    if (to === "/office/requests") {
+      return live.requests.filter((r) => r.status !== "Completed").length || undefined;
+    }
+    return fallback;
+  };
+
+  const recentNotices = useMemo(
+    () =>
+      live.notices
+        .filter((n) => n.audience.length === 0 || n.audience.includes(portal.id))
+        .slice(0, 3),
+    [live.notices, portal.id],
+  );
 
   const hits = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -125,6 +157,13 @@ export function AppShell({ portal }: { portal: Portal }) {
     return <Navigate to={`/login/${portal.id}`} replace state={{ from: location.pathname }} />;
   }
 
+  const liveBadge =
+    live.liveStatus === "live"
+      ? { dot: "bg-emerald-500", label: "Live" }
+      : live.liveStatus === "connecting"
+        ? { dot: "bg-amber-400", label: "Syncing" }
+        : { dot: "bg-rose-400", label: "Offline" };
+
   return (
     <div className="min-h-screen bg-[#eef4ee] lg:grid lg:grid-cols-[232px_1fr]">
       <aside
@@ -140,31 +179,34 @@ export function AppShell({ portal }: { portal: Portal }) {
           </Link>
         </div>
         <nav className="flex-1 space-y-1 px-3" aria-label="Main">
-          {portal.nav.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to.split("/").length === 2}
-              onClick={() => setOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium ${
-                  isActive
-                    ? portal.id === "teacher"
-                      ? "bg-white text-vp-green shadow-sm"
-                      : "bg-[#0f7a28] text-white"
-                    : "text-white/90 hover:bg-white/10"
-                }`
-              }
-            >
-              <span className="opacity-95">{icons[item.icon]}</span>
-              <span className="flex-1">{item.label}</span>
-              {item.badge ? (
-                <span className="grid h-5 min-w-5 place-items-center rounded-full bg-white text-[11px] font-bold text-vp-green">
-                  {item.badge}
-                </span>
-              ) : null}
-            </NavLink>
-          ))}
+          {portal.nav.map((item) => {
+            const badge = badgeFor(item.to, item.badge);
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to.split("/").length === 2}
+                onClick={() => setOpen(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium ${
+                    isActive
+                      ? portal.id === "teacher"
+                        ? "bg-white text-vp-green shadow-sm"
+                        : "bg-[#0f7a28] text-white"
+                      : "text-white/90 hover:bg-white/10"
+                  }`
+                }
+              >
+                <span className="opacity-95">{icons[item.icon]}</span>
+                <span className="flex-1">{item.label}</span>
+                {badge ? (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-white text-[11px] font-bold text-vp-green">
+                    {badge}
+                  </span>
+                ) : null}
+              </NavLink>
+            );
+          })}
         </nav>
         <div className="mt-auto border-t border-white/15 px-4 py-4">
           {portal.switchToStudent ? (
@@ -174,10 +216,10 @@ export function AppShell({ portal }: { portal: Portal }) {
           ) : null}
           <div className="flex items-center gap-3">
             <div className="grid h-10 w-10 place-items-center rounded-full bg-white/20 text-sm font-semibold">
-              {portal.initials}
+              {displayInitials}
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">{portal.userName}</p>
+              <p className="truncate text-sm font-semibold">{displayName}</p>
               <p className="truncate text-xs text-white/75">{portal.userRole}</p>
             </div>
           </div>
@@ -221,6 +263,13 @@ export function AppShell({ portal }: { portal: Portal }) {
             <span className="font-semibold text-vp-ink">{current?.label ?? "Dashboard"}</span>
           </p>
           <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 md:max-w-xl md:flex-none">
+            <span
+              className="hidden items-center gap-1.5 rounded-full border border-vp-line bg-white px-2.5 py-1 text-xs font-medium text-vp-muted sm:inline-flex"
+              title="Real-time MongoDB sync status"
+            >
+              <span className={`h-2 w-2 rounded-full ${liveBadge.dot}`} />
+              {liveBadge.label}
+            </span>
             <div className="hidden w-full max-w-md md:block">
               <SearchField
                 value={query}
@@ -238,11 +287,13 @@ export function AppShell({ portal }: { portal: Portal }) {
                 <path d="M6 9a6 6 0 1112 0c0 5 2 6 2 6H4s2-1 2-6" />
                 <path d="M10 19a2 2 0 004 0" />
               </svg>
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-orange-400" />
+              {recentNotices.length > 0 ? (
+                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-orange-400" />
+              ) : null}
             </button>
             <ThemeToggle />
             <div className="grid h-10 w-10 place-items-center rounded-full bg-[#dcefe0] text-sm font-semibold text-vp-green-dark">
-              {portal.initials}
+              {displayInitials}
             </div>
           </div>
         </header>
@@ -270,16 +321,44 @@ export function AppShell({ portal }: { portal: Portal }) {
         ) : null}
 
         {notifyOpen ? (
-          <div className="absolute right-4 top-16 z-30 w-72 rounded-2xl border border-vp-line bg-white p-4 shadow-lg md:right-6">
-            <p className="font-semibold">Notifications</p>
-            <p className="mt-2 text-sm text-vp-muted">
-              Exam timetable and Innovation Week updates are in Notices.
-            </p>
+          <div className="absolute right-4 top-16 z-30 w-80 rounded-2xl border border-vp-line bg-white p-4 shadow-lg md:right-6">
+            <p className="font-semibold">Latest notices</p>
+            {recentNotices.length === 0 ? (
+              <p className="mt-2 text-sm text-vp-muted">No notices right now.</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-vp-line">
+                {recentNotices.map((n) => (
+                  <li key={n.id} className="py-2 text-sm">
+                    <p className={`text-[10px] font-bold uppercase ${n.tagColor}`}>{n.tag}</p>
+                    <p className="font-medium text-vp-ink">{n.title}</p>
+                    <p className="text-xs text-vp-muted">{n.when}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         ) : null}
 
         <main className="px-4 py-5 md:px-6 md:py-6">
-          <Outlet />
+          {live.error ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              <span>{live.error}</span>
+              <button
+                type="button"
+                onClick={() => void live.refresh()}
+                className="font-semibold underline hover:text-rose-900"
+              >
+                Retry
+              </button>
+            </div>
+          ) : null}
+          {live.loading ? (
+            <div className="rounded-2xl border border-vp-line bg-white p-8 text-center text-sm text-vp-muted">
+              Loading live data from MongoDB…
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
     </div>

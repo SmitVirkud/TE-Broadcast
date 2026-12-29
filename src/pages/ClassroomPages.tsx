@@ -1,12 +1,8 @@
-import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
-  classroomById,
-  classrooms,
-  CURRENT_STUDENT,
   downloadFile,
   formatBytes,
   formatWhen,
-  roster,
   statusFor,
   studentStatusMeta,
   teacherStatusMeta,
@@ -15,7 +11,6 @@ import {
 } from "../classroom";
 import { ClassChips, FileBadge, FileDrop, FileRow, SecondaryButton } from "../components/FileParts";
 import { CodeBadge, EmptyState, FilterBar, PageHead, Panel, PanelHeader, Pill, PrimaryButton } from "../components/ui";
-import { portals } from "../data/portals";
 
 const inputClass =
   "h-11 w-full rounded-xl border border-vp-line bg-white px-3 text-sm text-vp-ink placeholder:text-vp-muted";
@@ -43,6 +38,7 @@ function AssignmentRow({
   right?: ReactNode;
   onOpen: () => void;
 }) {
+  const { classroomById } = useClassroom();
   const c = classroomById(a.classId);
   return (
     <Panel className="flex flex-wrap items-center gap-3">
@@ -56,7 +52,7 @@ function AssignmentRow({
           {a.title}
         </button>
         <p className="text-sm text-vp-muted">
-          {c?.title} · Due {formatWhen(a.dueAt)}
+          {c?.title ?? a.classId} · Due {formatWhen(a.dueAt)}
         </p>
       </div>
       {right}
@@ -90,10 +86,30 @@ function AttachmentList({ files, title }: { files: Assignment["attachments"]; ti
 /* Student                                                             */
 /* ------------------------------------------------------------------ */
 
+function UploaderRoleBadge({ role }: { role?: string }) {
+  return role === "student" ? (
+    <Pill tone="blue">Student</Pill>
+  ) : (
+    <Pill tone="green">Faculty</Pill>
+  );
+}
+
 export function StudentFiles() {
-  const { files } = useClassroom();
+  const { user, files, classrooms, classroomById, addClassFiles, removeClassFile } = useClassroom();
   const [classId, setClassId] = useState("all");
+  const [uploadClassId, setUploadClassId] = useState(classrooms[0]?.id ?? "OS 204");
   const [query, setQuery] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const [uploadedMsg, setUploadedMsg] = useState("");
+
+  useEffect(() => {
+    if (classId !== "all") {
+      setUploadClassId(classId);
+    } else if (classrooms.length > 0 && !classrooms.some((c) => c.id === uploadClassId)) {
+      setUploadClassId(classrooms[0].id);
+    }
+  }, [classId, classrooms, uploadClassId]);
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -102,22 +118,105 @@ export function StudentFiles() {
       .sort((a, b) => b.addedAt - a.addedAt);
   }, [files, classId, query]);
 
+  const targetClass = classId === "all" ? uploadClassId : classId;
+  const targetKlass = classroomById(targetClass);
+
+  const onUpload = async (fs: File[]) => {
+    setUploading(true);
+    setError("");
+    setUploadedMsg("");
+    try {
+      await addClassFiles(targetClass, fs);
+      setUploadedMsg(
+        `Uploaded ${fs.length} file${fs.length > 1 ? "s" : ""} to ${targetKlass?.title ?? targetClass}. Your teacher can see ${fs.length > 1 ? "them" : "it"} now.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
   return (
     <div>
-      <PageHead title="Class files" subtitle="Materials your teachers have shared with you." />
+      <PageHead
+        title="Class files"
+        subtitle="Download shared materials or upload files for your teachers and classmates in real time."
+      />
       <ClassChips value={classId} onChange={setClassId} includeAll />
+
+      <div className="mb-4">
+        <Panel>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-vp-muted">
+                {targetKlass?.id ?? targetClass}
+              </p>
+              <h2 className="font-serif text-xl text-vp-ink">Share a file with your class</h2>
+            </div>
+            {classId === "all" && classrooms.length > 0 ? (
+              <label className="flex items-center gap-2 text-sm text-vp-muted">
+                Class
+                <select
+                  value={uploadClassId}
+                  onChange={(e) => setUploadClassId(e.target.value)}
+                  className="h-9 rounded-xl border border-vp-line bg-white px-3 text-sm text-vp-ink"
+                >
+                  {classrooms.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
+          <FileDrop
+            onFiles={(fs) => void onUpload(fs)}
+            title={`Upload to ${targetKlass?.title ?? targetClass}`}
+          />
+          {uploading ? <p className="mt-2 text-sm text-vp-muted">Uploading to MongoDB…</p> : null}
+          {uploadedMsg ? <p className="mt-2 text-sm text-emerald-700">{uploadedMsg}</p> : null}
+          {error ? (
+            <p role="alert" className="mt-2 text-sm text-rose-700">
+              {error}
+            </p>
+          ) : null}
+        </Panel>
+      </div>
+
       <FilterBar query={query} setQuery={setQuery} placeholder="Search files…" />
       {list.length === 0 ? (
-        <EmptyState title="No files yet" body="When a teacher uploads material for this class, it will show up here." />
+        <EmptyState title="No files yet" body="Upload a file above or wait for your teacher to share material." />
       ) : (
         <div className="space-y-3">
-          {list.map((f) => (
-            <FileRow
-              key={f.id}
-              file={f}
-              meta={`${classroomById(f.classId)?.title ?? f.classId} · ${formatBytes(f.size)} · ${f.by} · ${formatWhen(f.addedAt)}`}
-            />
-          ))}
+          {list.map((f) => {
+            const isOwnUpload = Boolean(user?.userId && f.uploadedByUserId === user.userId);
+            return (
+              <FileRow
+                key={f.id}
+                file={f}
+                meta={`${classroomById(f.classId)?.title ?? f.classId} · ${formatBytes(f.size)} · ${f.by} · ${formatWhen(f.addedAt)}`}
+                actions={
+                  <>
+                    <UploaderRoleBadge role={f.byRole} />
+                    {isOwnUpload ? (
+                      <SecondaryButton
+                        danger
+                        onClick={() => {
+                          if (window.confirm(`Remove your uploaded file "${f.name}"?`)) {
+                            void removeClassFile(f.id);
+                          }
+                        }}
+                      >
+                        Delete
+                      </SecondaryButton>
+                    ) : null}
+                  </>
+                }
+              />
+            );
+          })}
         </div>
       )}
     </div>
@@ -125,18 +224,18 @@ export function StudentFiles() {
 }
 
 export function StudentAssignments() {
-  const { assignments, submissions } = useClassroom();
+  const { assignments, submissions, currentStudentName } = useClassroom();
   const [openId, setOpenId] = useState<string | null>(null);
   const open = assignments.find((a) => a.id === openId);
 
   const rows = useMemo(() => {
     const withStatus = assignments.map((a) => {
-      const sub = submissions.find((s) => s.assignmentId === a.id && s.student === CURRENT_STUDENT);
+      const sub = submissions.find((s) => s.assignmentId === a.id && s.student === currentStudentName);
       return { a, status: statusFor(a, sub) };
     });
     const done = (s: string) => s === "handed" || s === "late";
     return withStatus.sort((x, y) => Number(done(x.status)) - Number(done(y.status)) || x.a.dueAt - y.a.dueAt);
-  }, [assignments, submissions]);
+  }, [assignments, submissions, currentStudentName]);
 
   if (open) return <StudentAssignmentDetail key={open.id} assignment={open} onBack={() => setOpenId(null)} />;
 
@@ -162,12 +261,39 @@ export function StudentAssignments() {
 }
 
 function StudentAssignmentDetail({ assignment: a, onBack }: { assignment: Assignment; onBack: () => void }) {
-  const { submissions, handIn, undoHandIn } = useClassroom();
+  const { submissions, handIn, undoHandIn, classroomById, currentStudentName } = useClassroom();
   const [draft, setDraft] = useState<File[]>([]);
-  const sub = submissions.find((s) => s.assignmentId === a.id && s.student === CURRENT_STUDENT);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const sub = submissions.find((s) => s.assignmentId === a.id && s.student === currentStudentName);
   const status = statusFor(a, sub);
   const meta = studentStatusMeta[status];
   const c = classroomById(a.classId);
+
+  const onHandIn = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await handIn(a.id, currentStudentName, draft);
+      setDraft([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onUndo = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await undoHandIn(a.id, currentStudentName);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not undo submission.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div>
@@ -178,7 +304,7 @@ function StudentAssignmentDetail({ assignment: a, onBack }: { assignment: Assign
           <div className="min-w-0 flex-1">
             <h1 className="font-serif text-2xl text-vp-ink">{a.title}</h1>
             <p className="text-sm text-vp-muted">
-              {c?.title} · {a.by} · Due {formatWhen(a.dueAt)}
+              {c?.title ?? a.classId} · {a.by} · Due {formatWhen(a.dueAt)}
             </p>
           </div>
           <Pill tone={meta.tone}>{meta.label}</Pill>
@@ -190,6 +316,7 @@ function StudentAssignmentDetail({ assignment: a, onBack }: { assignment: Assign
       <div className="mt-4">
         <Panel>
           <PanelHeader kicker="Your work" title={sub ? "Handed in" : "Add your files"} />
+          {error ? <p role="alert" className="mb-3 text-sm text-rose-700">{error}</p> : null}
           {sub ? (
             <>
               <p className="mb-3 text-sm text-vp-muted">
@@ -198,7 +325,9 @@ function StudentAssignmentDetail({ assignment: a, onBack }: { assignment: Assign
               </p>
               <AttachmentList files={sub.files} title="Files you handed in" />
               <div className="mt-5">
-                <SecondaryButton onClick={() => undoHandIn(a.id, CURRENT_STUDENT)}>Undo hand in</SecondaryButton>
+                <SecondaryButton onClick={() => void onUndo()}>
+                  {busy ? "Updating…" : "Undo hand in"}
+                </SecondaryButton>
                 <p className="mt-2 text-xs text-vp-muted">Undo to change your files, then hand in again.</p>
               </div>
             </>
@@ -222,14 +351,8 @@ function StudentAssignmentDetail({ assignment: a, onBack }: { assignment: Assign
                 </ul>
               ) : null}
               <div className="mt-4 flex flex-wrap items-center gap-3">
-                <PrimaryButton
-                  disabled={draft.length === 0}
-                  onClick={() => {
-                    handIn(a.id, CURRENT_STUDENT, draft);
-                    setDraft([]);
-                  }}
-                >
-                  Hand in
+                <PrimaryButton disabled={draft.length === 0 || busy} onClick={() => void onHandIn()}>
+                  {busy ? "Uploading…" : "Hand in"}
                 </PrimaryButton>
                 {status === "overdue" ? (
                   <span className="text-sm text-vp-muted">This is past the due date. Your work will be marked late.</span>
@@ -248,22 +371,96 @@ function StudentAssignmentDetail({ assignment: a, onBack }: { assignment: Assign
 /* ------------------------------------------------------------------ */
 
 export function TeacherFiles() {
-  const { files, addClassFiles, removeClassFile } = useClassroom();
-  const [classId, setClassId] = useState(classrooms[0].id);
-  const list = files.filter((f) => f.classId === classId).sort((a, b) => b.addedAt - a.addedAt);
+  const { files, classrooms, classroomById, addClassFiles, removeClassFile } = useClassroom();
+  const [classId, setClassId] = useState(classrooms[0]?.id ?? "OS 204");
+  const [sourceFilter, setSourceFilter] = useState<"all" | "student" | "faculty">("all");
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (classrooms.length > 0 && !classrooms.some((c) => c.id === classId)) {
+      setClassId(classrooms[0].id);
+    }
+  }, [classrooms, classId]);
+
+  const classFiles = useMemo(
+    () => files.filter((f) => f.classId === classId).sort((a, b) => b.addedAt - a.addedAt),
+    [files, classId],
+  );
+  const studentCount = useMemo(
+    () => classFiles.filter((f) => f.byRole === "student").length,
+    [classFiles],
+  );
+  const facultyCount = classFiles.length - studentCount;
+
+  const list = useMemo(() => {
+    if (sourceFilter === "student") return classFiles.filter((f) => f.byRole === "student");
+    if (sourceFilter === "faculty") return classFiles.filter((f) => f.byRole !== "student");
+    return classFiles;
+  }, [classFiles, sourceFilter]);
+
   const klass = classroomById(classId);
+
+  const onUpload = async (fs: File[]) => {
+    setUploading(true);
+    setError("");
+    try {
+      await addClassFiles(classId, fs);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   return (
     <div>
-      <PageHead title="Class files" subtitle="Upload materials for a class. Students can download them straight away." />
+      <PageHead
+        title="Class files"
+        subtitle="Upload materials and view files shared by students in real time."
+      />
       <ClassChips value={classId} onChange={setClassId} />
       <Panel>
-        <PanelHeader kicker={klass?.id} title={`Upload to ${klass?.title ?? "class"}`} />
-        <FileDrop onFiles={(fs) => addClassFiles(classId, fs, portals.teacher.userName)} />
+        <PanelHeader kicker={klass?.id ?? classId} title={`Upload to ${klass?.title ?? "class"}`} />
+        <FileDrop onFiles={(fs) => void onUpload(fs)} />
+        {uploading ? <p className="mt-2 text-sm text-vp-muted">Uploading to MongoDB…</p> : null}
+        {error ? <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p> : null}
       </Panel>
-      <div className="mt-4 space-y-3">
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {(
+          [
+            { id: "all", label: `All uploads (${classFiles.length})` },
+            { id: "student", label: `Students (${studentCount})` },
+            { id: "faculty", label: `Faculty (${facultyCount})` },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            aria-pressed={sourceFilter === tab.id}
+            onClick={() => setSourceFilter(tab.id)}
+            className={`rounded-full border px-3.5 py-1.5 text-sm font-medium ${
+              sourceFilter === tab.id
+                ? "border-vp-green bg-vp-green text-white"
+                : "border-vp-line bg-white text-vp-ink hover:border-vp-green"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-3 space-y-3">
         {list.length === 0 ? (
-          <EmptyState title="No files in this class" body="Files you upload above will be listed here for students." />
+          <EmptyState
+            title={sourceFilter === "student" ? "No student uploads yet" : "No files in this class"}
+            body={
+              sourceFilter === "student"
+                ? "When a student uploads a file to this class, it will appear here automatically."
+                : "Files you or your students upload will be listed here."
+            }
+          />
         ) : (
           list.map((f) => (
             <FileRow
@@ -271,14 +468,19 @@ export function TeacherFiles() {
               file={f}
               meta={`${formatBytes(f.size)} · ${f.by} · ${formatWhen(f.addedAt)}`}
               actions={
-                <SecondaryButton
-                  danger
-                  onClick={() => {
-                    if (window.confirm(`Remove "${f.name}" for all students?`)) removeClassFile(f.id);
-                  }}
-                >
-                  Delete
-                </SecondaryButton>
+                <>
+                  <UploaderRoleBadge role={f.byRole} />
+                  <SecondaryButton
+                    danger
+                    onClick={() => {
+                      if (window.confirm(`Remove "${f.name}" for all students?`)) {
+                        void removeClassFile(f.id);
+                      }
+                    }}
+                  >
+                    Delete
+                  </SecondaryButton>
+                </>
               }
             />
           ))
@@ -301,7 +503,7 @@ export function TeacherAssignmentsPage() {
     <div>
       <PageHead
         title="Assignments"
-        subtitle="Ask students to hand in files and see who has submitted."
+        subtitle="Ask students to hand in files and see who has submitted in real time."
         cta={
           <PrimaryButton onClick={() => setCreating((v) => !v)}>{creating ? "Close form" : "New assignment"}</PrimaryButton>
         }
@@ -329,9 +531,9 @@ export function TeacherAssignmentsPage() {
 }
 
 function NewAssignmentForm({ onDone }: { onDone: () => void }) {
-  const { createAssignment } = useClassroom();
+  const { classrooms, createAssignment } = useClassroom();
   const ids = { cls: useId(), title: useId(), due: useId(), text: useId() };
-  const [classId, setClassId] = useState(classrooms[0].id);
+  const [classId, setClassId] = useState(classrooms[0]?.id ?? "OS 204");
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
   const [due, setDue] = useState(() => {
@@ -342,21 +544,29 @@ function NewAssignmentForm({ onDone }: { onDone: () => void }) {
   });
   const [attachments, setAttachments] = useState<File[]>([]);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const dueAt = new Date(due).getTime();
     if (!title.trim()) return setError("Give the assignment a title.");
     if (Number.isNaN(dueAt)) return setError("Choose a valid due date and time.");
-    createAssignment({
-      classId,
-      title: title.trim(),
-      instructions: instructions.trim(),
-      dueAt,
-      attachments,
-      by: portals.teacher.userName,
-    });
-    onDone();
+    setBusy(true);
+    setError("");
+    try {
+      await createAssignment({
+        classId,
+        title: title.trim(),
+        instructions: instructions.trim(),
+        dueAt,
+        attachments,
+      });
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create assignment.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -416,7 +626,9 @@ function NewAssignmentForm({ onDone }: { onDone: () => void }) {
             ) : null}
           </div>
           {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
-          <PrimaryButton type="submit">Create assignment</PrimaryButton>
+          <PrimaryButton type="submit" disabled={busy}>
+            {busy ? "Saving…" : "Create assignment"}
+          </PrimaryButton>
         </form>
       </Panel>
     </div>
@@ -424,7 +636,7 @@ function NewAssignmentForm({ onDone }: { onDone: () => void }) {
 }
 
 function TeacherAssignmentDetail({ assignment: a, onBack }: { assignment: Assignment; onBack: () => void }) {
-  const { submissions, removeAssignment } = useClassroom();
+  const { submissions, removeAssignment, classroomById, roster } = useClassroom();
   const c = classroomById(a.classId);
   const handedCount = roster.filter((st) => submissions.some((s) => s.assignmentId === a.id && s.student === st.name)).length;
 
@@ -437,15 +649,14 @@ function TeacherAssignmentDetail({ assignment: a, onBack }: { assignment: Assign
           <div className="min-w-0 flex-1">
             <h1 className="font-serif text-2xl text-vp-ink">{a.title}</h1>
             <p className="text-sm text-vp-muted">
-              {c?.title} · Due {formatWhen(a.dueAt)}
+              {c?.title ?? a.classId} · Due {formatWhen(a.dueAt)}
             </p>
           </div>
           <SecondaryButton
             danger
             onClick={() => {
               if (window.confirm(`Delete "${a.title}" and all hand-ins?`)) {
-                removeAssignment(a.id);
-                onBack();
+                void removeAssignment(a.id).then(onBack);
               }
             }}
           >

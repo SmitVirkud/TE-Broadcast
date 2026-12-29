@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import { classrooms, downloadFile, MAX_FILE_BYTES, type StoredFile } from "../classroom";
+import { downloadFile, MAX_FILE_BYTES, useClassroom, type StoredFile } from "../classroom";
 import { CodeBadge, Panel } from "./ui";
 
 const extTone: Record<string, string> = {
@@ -64,6 +64,7 @@ export function ClassChips({
   onChange: (id: string) => void;
   includeAll?: boolean;
 }) {
+  const { classrooms } = useClassroom();
   const items = [
     ...(includeAll ? [{ id: "all", label: "All classes" }] : []),
     ...classrooms.map((c) => ({ id: c.id, label: c.title })),
