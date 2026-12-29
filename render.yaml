@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: te-broadcast-api
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        value: https://smitvirkud.github.io
+      - key: ENABLE_CHANGE_STREAMS
+        value: "true"
