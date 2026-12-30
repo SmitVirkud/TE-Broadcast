@@ -1,6 +1,8 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import crypto from "node:crypto";
+import { pathToFileURL } from "node:url";
+import mongoose from "mongoose";
 import { connectDb, saveBufferToGridFS } from "./db.js";
 import {
   Appointment,
@@ -33,13 +35,12 @@ async function uploadTextFile(name: string, body: string, addedAt: number) {
   return { id: fid(), ...stored, addedAt };
 }
 
-async function seed() {
-  console.log(`[seed] Connecting to MongoDB...`);
-  const conn = await connectDb(MONGODB_URI);
+export async function seedDatabase(options: { reset?: boolean } = {}) {
+  const reset = Boolean(options.reset);
 
-  if (RESET) {
+  if (reset) {
     console.log("[seed] --reset flag detected, clearing existing collections...");
-    const db = conn.connection.db!;
+    const db = mongoose.connection.db!;
     const collections = await db.listCollections().toArray();
     for (const c of collections) {
       await db.collection(c.name).deleteMany({});
@@ -690,11 +691,17 @@ async function seed() {
   console.log("  HOD       : HOD-101    / hod12345");
   console.log("  Principal : PRN-101    / principal123");
   console.log("  Office    : OFF-101    / office123");
-
-  await conn.disconnect();
 }
 
-seed().catch((err) => {
-  console.error("[seed] Failed:", err);
-  process.exit(1);
-});
+const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  (async () => {
+    console.log("[seed] Connecting to MongoDB...");
+    const conn = await connectDb(MONGODB_URI);
+    await seedDatabase({ reset: RESET });
+    await conn.disconnect();
+  })().catch((err) => {
+    console.error("[seed] Failed:", err);
+    process.exit(1);
+  });
+}

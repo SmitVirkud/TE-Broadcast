@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import multer from "multer";
 import { requireAuth, requireAuthWithQuery, requireRoles, signToken } from "./auth.js";
 import { connectDb, deleteFromGridFS, getBucket, saveBufferToGridFS } from "./db.js";
+import { seedDatabase } from "./seed.js";
 import {
   Appointment,
   Assignment,
@@ -870,6 +871,9 @@ async function start() {
   try {
     await connectDb(MONGODB_URI);
     console.log("[server] Connected to MongoDB.");
+    if (process.env.AUTO_SEED !== "false") {
+      await seedDatabase();
+    }
     if (process.env.ENABLE_CHANGE_STREAMS !== "false") {
       startChangeStreamWatcher();
     }
